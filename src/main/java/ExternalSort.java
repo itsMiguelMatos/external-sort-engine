@@ -8,7 +8,7 @@ public final class ExternalSort {
     private record Head(String line,int reader) {}
     public record Stats(long lines,int initialRuns,int mergePasses) {}
     public static Stats sort(Path input,Path output,int linesPerRun,int fanIn) throws IOException {
-        if(linesPerRun<1||fanIn<2)throw new IllegalArgumentException("run >= 1 and fan-in >= 2");
+        if(linesPerRun<1||fanIn<2||fanIn>1024)throw new IllegalArgumentException("run >= 1 and fan-in between 2 and 1024");
         Path target=output.toAbsolutePath();
         Path work=Files.createTempDirectory(target.getParent(),".sort-");
         try {
@@ -18,7 +18,8 @@ public final class ExternalSort {
                 var buffer=new ArrayList<String>();
                 String line;
                 while((line=reader.readLine())!=null){
-                    buffer.add(line);count++;
+                    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Sort interrupted");
+                    buffer.add(line);count=Math.incrementExact(count);
                     if(buffer.size()==linesPerRun){runs.add(writeRun(buffer,work));buffer.clear();}
                 }
                 if(!buffer.isEmpty())runs.add(writeRun(buffer,work));
@@ -64,6 +65,7 @@ public final class ExternalSort {
                 if(first!=null)heap.add(new Head(first,readers.size()-1));
             }
             while(!heap.isEmpty()){
+                if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Sort interrupted");
                 Head head=heap.remove();writer.write(head.line());writer.newLine();
                 String next=readers.get(head.reader()).readLine();
                 if(next!=null)heap.add(new Head(next,head.reader()));
